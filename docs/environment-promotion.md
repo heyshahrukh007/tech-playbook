@@ -1,47 +1,23 @@
 # Environment Promotion vs Branch Promotion
 
-This guide explains two ways to move a change from development to production.
-
-Read it if you have heard “promote to staging” and want a simple picture of what that actually means.
-
----
-
-# The one-sentence idea
+Two ways to move a change to production. They disagree on **what moves**.
 
 - **Branch promotion** moves **code between Git branches**.
-- **Environment promotion** moves **one built version through running environments**.
+- **Environment promotion** moves **one built version through environments**.
 
----
-
-# Why this matters
-
-A change should pass through test stages before real users see it.
-
-Typical stages:
-
-| Stage | Who uses it | Goal |
-| --- | --- | --- |
-| Dev | Developers | Fast feedback |
-| Staging | Testers / the team | Check the change in a production-like place |
-| Production | Real users | Ship only after staging looks good |
-
-Both strategies use those stages. They disagree on **what moves** from one stage to the next.
+A change should pass Dev → Staging → Production before users see it.
 
 ---
 
 # Branch promotion
 
-In branch promotion, each stage is a long-lived Git branch.
-
-A common mapping:
+Each stage is a long-lived branch. To promote, merge into the next branch. CI builds again after each merge.
 
 | Branch | Stage |
 | --- | --- |
 | `dev` | Dev |
 | `staging` | Staging |
 | `main` | Production |
-
-To promote a change, you merge it into the next branch.
 
 ```mermaid
 flowchart LR
@@ -53,123 +29,79 @@ flowchart LR
   main --> prodEnv[ProdEnv]
 ```
 
-How to read the diagram:
-
-1. Work starts on a feature branch.
-2. The feature is merged into `dev`, and the dev environment deploys from `dev`.
-3. Later, `dev` is merged into `staging`, and staging deploys from `staging`.
-4. Later, `staging` is merged into `main`, and production deploys from `main`.
-
-Each merge can create a new commit. CI then builds again from that branch. Staging and production can end up running slightly different builds, even when the source looks the same.
+Each merge can create a new commit, so staging and production may run different builds.
 
 ---
 
 # Environment promotion
 
-In environment promotion, Git stays simple. There is usually one main branch.
-
-The stages are **environments**, such as `dev`, `staging`, and `production`.
-
-The team builds the app **once**. That same built version is then deployed to each environment. Database URLs, secrets, and feature flags stay in the environment. The built version stays the same.
+Git stays simple: usually one `main` branch. Stages are environments. Build **once**, then deploy that same version everywhere. URLs, secrets, and flags stay in the environment.
 
 ```mermaid
 flowchart LR
   main[mainBranch] --> build[BuildOnce]
   build --> artifact[SameArtifact]
-  artifact --> devEnv[DevEnv]
   artifact --> stagingEnv[StagingEnv]
   artifact --> prodEnv[ProdEnv]
 ```
 
-How to read the diagram:
-
-1. Code lands on `main`.
-2. CI builds one artifact, for example version `1.4.3`.
-3. Dev deploys `1.4.3`.
-4. Staging deploys the same `1.4.3`.
-5. After checks, production deploys that same `1.4.3`.
-
-Promotion is a deploy of a version that already exists. Git history stays on `main`. Environments hold the gates, such as tests and approvals.
+Example: build login fix `1.4.3` once, deploy it to staging, then deploy that same `1.4.3` to production.
 
 ---
 
-# A tiny example: ship login fix 1.4.3
+# Halfway setup
 
-Imagine a bug fix called **login fix 1.4.3**.
-
-## Branch path
-
-1. Merge the fix into `staging`.
-2. Rebuild and deploy staging from the `staging` branch.
-3. After testing, merge `staging` into `main`.
-4. Rebuild and deploy production from the `main` branch.
-
-Production is rebuilt from a later merge. Testers proved the staging build. Users receive the production rebuild.
-
-## Environment path
-
-1. Build login fix `1.4.3` once.
-2. Deploy `1.4.3` to staging.
-3. After testing, deploy that same `1.4.3` to production.
-
-Testers and users run the same built version.
+Picking `staging` or `production`, and requiring a prod tag, is a good start. It is still not full promotion if every deploy **rebuilds** the image and runs `latest`.
 
 ```mermaid
-flowchart TB
-  subgraph branchPath [BranchPromotion]
-    b1[MergeToStaging] --> b2[RebuildForStaging]
-    b2 --> b3[MergeToMain]
-    b3 --> b4[RebuildForProd]
-  end
-  subgraph envPath [EnvironmentPromotion]
-    e1[Build_1_4_3] --> e2[DeployToStaging]
-    e2 --> e3[DeploySameBuildToProd]
-  end
+flowchart LR
+  pickEnv[PickEnvironment] --> rebuild[BuildAgain]
+  rebuild --> deployLatest[DeployLatest]
 ```
 
----
+**Choosing an environment is the destination. Promoting one build is the journey.**
 
-# Why environment promotion is useful
+| Check | Halfway | Full promotion |
+| --- | --- | --- |
+| Pick an environment? | Yes | Yes |
+| Built once? | No | Yes |
+| Prod runs what staging tested? | Maybe | Yes |
+| Live version pinned? | Often `latest` | Digest or SemVer |
 
-## Production runs what staging already proved
-
-Staging and production deploy the same built version. If staging passed, production gets that proven build.
-
-## Fewer surprise rebuilds
-
-A rebuild can pick up a newer dependency or base image. Building once keeps the tested bits intact as the version moves forward.
-
-## Faster, safer rollback
-
-If production has a problem, redeploy the previous version. The old build is still stored and ready.
-
-## A clear audit trail
-
-You can answer: “Which version is live in staging?” and “Which version is live in production?” with a version number, such as `1.4.3`.
-
-## Git stays simple
-
-One main branch holds the source of truth. Environments hold deploy order, secrets, and approvals.
-
-## Environment differences live in config
-
-Dev, staging, and production can use different databases and secrets. Those values are injected when the app runs. The built version stays identical.
+Full promotion: tag `v1.4.3`, build once, store by digest, deploy that digest to staging, then the same digest to production. Keep env config at runtime so one image can run in every environment.
 
 ---
 
-# Quick comparison
+# Why it helps
+
+- **Same proven build.** Production runs what staging already tested.
+- **Untested builds stay off prod.** If staging fails, production keeps the last good version. PR and CI still protect `main`; promotion protects users.
+
+```mermaid
+flowchart LR
+  staging[StagingTest] -->|pass| prod[PromoteToProd]
+  staging -->|fail| hold[KeepCurrentProd]
+```
+
+- **Fewer surprise rebuilds.** Dependencies and base images stay the ones you tested.
+- **Easy rollback.** Redeploy the previous version.
+- **Clear audit trail.** You can say which version is live where.
+- **Simple Git.** One main branch. Environments hold gates, secrets, and approvals.
+
+---
+
+# Comparison
 
 | Question | Branch promotion | Environment promotion |
 | --- | --- | --- |
-| What moves? | Commits / merges | One built version |
+| What moves? | Merges | One built version |
 | Stages are? | Branches | Environments |
-| Did prod get what staging tested? | Maybe | Yes |
-| Rollback? | Revert/merge, then rebuild | Redeploy previous version |
+| Prod got what staging tested? | Maybe | Yes |
+| Failed staging stays off prod? | Harder | Yes |
+| Rollback? | Revert, then rebuild | Redeploy previous version |
 
 ---
 
 # Takeaway
 
-Promote the **same build** through each environment.
-
-Branch promotion is easy to start because Git branches already exist. Environment promotion is easier to trust, because the version you tested is the version you ship.
+Promote the **same build**. Picking an environment is a start. The trusted release is built once, tested in staging, and deployed unchanged to production.

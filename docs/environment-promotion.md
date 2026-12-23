@@ -70,6 +70,31 @@ graph LR;
 
 Full promotion: tag `v1.4.3`, build once, store by digest, deploy that digest to staging, then the same digest to production. Keep env config at runtime so one image can run in every environment.
 
+## Benefits of the halfway setup
+
+- **Test without merging.** Deploy a feature branch to `dev` or `staging` and let QA try it first.
+- **Keep `main` cleaner.** Unapproved work can stay on its branch until QA signs off.
+- **Named environments.** `dev`, `staging`, and `production` are real deploy targets, with their own secrets.
+- **Safer production gate.** Production can require a Git tag from `main`.
+
+Deploying a branch to staging does not block a merge by itself. `main` stays protected only if merge still waits for QA, review, and CI.
+
+## Dos
+
+- Deploy feature branches to `dev` or `staging` for QA.
+- Wait for QA approval before merging to `main`.
+- Require a tag on `main` for production deploys.
+- Record which branch or tag is live in each environment.
+- Keep URLs, secrets, and flags in the environment, not in the image.
+
+## Don'ts
+
+- Do not merge to `main` just because a branch was deployed to staging.
+- Do not deploy a branch straight to production.
+- Do not treat a staging rebuild as proof that production will run the same image.
+- Do not rely on `latest` as the record of what is live.
+- Do not leave two teams deploying different branches to the same environment without saying who owns it.
+
 ---
 
 # Why it helps

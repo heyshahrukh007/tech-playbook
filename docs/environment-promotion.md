@@ -20,13 +20,13 @@ Each stage is a long-lived branch. To promote, merge into the next branch. CI bu
 | `main` | Production |
 
 ```mermaid
-flowchart LR
-  feature[FeatureBranch] --> dev[devBranch]
-  dev --> staging[stagingBranch]
-  staging --> main[mainBranch]
-  dev --> devEnv[DevEnv]
-  staging --> stagingEnv[StagingEnv]
-  main --> prodEnv[ProdEnv]
+graph LR;
+    A["Feature branch"] --> B["dev branch"];
+    B --> C["staging branch"];
+    C --> D["main branch"];
+    B --> E["Dev environment"];
+    C --> F["Staging environment"];
+    D --> G["Production environment"];
 ```
 
 Each merge can create a new commit, so staging and production may run different builds.
@@ -38,11 +38,11 @@ Each merge can create a new commit, so staging and production may run different 
 Git stays simple: usually one `main` branch. Stages are environments. Build **once**, then deploy that same version everywhere. URLs, secrets, and flags stay in the environment.
 
 ```mermaid
-flowchart LR
-  main[mainBranch] --> build[BuildOnce]
-  build --> artifact[SameArtifact]
-  artifact --> stagingEnv[StagingEnv]
-  artifact --> prodEnv[ProdEnv]
+graph LR;
+    A["main branch"] --> B["Build once"];
+    B --> C["Same artifact"];
+    C --> D["Staging"];
+    C --> E["Production"];
 ```
 
 Example: build login fix `1.4.3` once, deploy it to staging, then deploy that same `1.4.3` to production.
@@ -54,9 +54,9 @@ Example: build login fix `1.4.3` once, deploy it to staging, then deploy that sa
 Picking `staging` or `production`, and requiring a prod tag, is a good start. It is still not full promotion if every deploy **rebuilds** the image and runs `latest`.
 
 ```mermaid
-flowchart LR
-  pickEnv[PickEnvironment] --> rebuild[BuildAgain]
-  rebuild --> deployLatest[DeployLatest]
+graph LR;
+    A["Pick environment"] --> B["Build again"];
+    B --> C["Deploy latest"];
 ```
 
 **Choosing an environment is the destination. Promoting one build is the journey.**
@@ -78,9 +78,9 @@ Full promotion: tag `v1.4.3`, build once, store by digest, deploy that digest to
 - **Untested builds stay off prod.** If staging fails, production keeps the last good version. PR and CI still protect `main`; promotion protects users.
 
 ```mermaid
-flowchart LR
-  staging[StagingTest] -->|pass| prod[PromoteToProd]
-  staging -->|fail| hold[KeepCurrentProd]
+graph LR;
+    A["Staging test"] -->|"pass"| B["Promote to production"];
+    A -->|"fail"| C["Keep current production"];
 ```
 
 - **Fewer surprise rebuilds.** Dependencies and base images stay the ones you tested.
